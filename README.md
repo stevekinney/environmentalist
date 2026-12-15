@@ -394,6 +394,20 @@ Browser sources, highest priority first:
 
 Two hard constraints. There's **no `.ts` config in the browser**—no jiti, no filesystem—so config is data, and `defineConfig` and the file loaders are Node/Bun only. And **the browser keeps no secrets**: anything shipped to the client is public, full stop. Redaction still scrubs logs, but the real rule is to resolve secrets server-side and hand the browser only the `toPublic()` subset.
 
+## Cloudflare Workers
+
+A Worker gets the same file-free artifact as the browser. The `workerd` and `worker` export conditions come before `node`, so Wrangler and a Bun build for a Worker both pick it, even with `target: 'node'`. A Worker has no `process.env` to read, so pass its binding record to `createEnvironmentRecordSource` and name the sources yourself:
+
+```ts
+const environment = environmentalist.sync({
+  name: 'my-worker',
+  schema,
+  sources: [createEnvironmentRecordSource({ schema, environment: bindings }), 'defaults'],
+  argv: [],
+  coerce: false,
+});
+```
+
 ## Electron and Electrobun
 
 Resolve in the **main process only**. A renderer with secure defaults has no `fs`, no real `process.env`, and no directory traversal, so resolution happens once at startup in main and the public subset crosses over IPC. That makes the renderer the browser adapter receiving an injected config, not a special case.

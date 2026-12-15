@@ -1,6 +1,6 @@
 {
   "name": "@lostgradient/environmentalist",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Type-safe environment variable loading, validation, and configuration resolution for Node, Bun, and the browser.",
   "keywords": [
     "browser",
@@ -30,6 +30,8 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "workerd": "./dist/index.browser.js",
+      "worker": "./dist/index.browser.js",
       "browser": "./dist/index.browser.js",
       "node": "./dist/index.node.js",
       "bun": "./dist/index.node.js",
@@ -111,6 +113,7 @@
     "fast-check": "^4.1.1",
     "happy-dom": "^20.11.6",
     "lefthook": "^2.1.10",
+    "miniflare": "^4.20260730.0",
     "oxlint": "^1.79.0",
     "oxlint-tsgolint": "^7.0.2001",
     "prettier": "^3.9.6",
