@@ -83,6 +83,17 @@ describe('package export routing and module-graph purity', () => {
     ]);
   });
 
+  it('routes Cloudflare Workers to the loader-free artifact, ahead of the node condition', async () => {
+    const manifest = await packageJson();
+    // Wrangler resolves with `workerd` and `worker`. A Bun build for a Worker targets `node`, so it
+    // also carries the `node` condition, and the first key that matches wins.
+    for (const conditions of [['workerd'], ['worker'], ['workerd', 'worker', 'node']]) {
+      expect(resolveExports(manifest, '.', { conditions, unsafe: true })).toEqual([
+        './dist/index.browser.js',
+      ]);
+    }
+  });
+
   it('keeps the browser graph free of Node and toolchain specifiers', async () => {
     const graph = await importGraph('../src/index.browser.ts');
     const forbidden = /^(?:node:|fs$|os$|path$|jiti$|dotenv|toml$|yaml$|ts-morph$|typescript$)/u;
