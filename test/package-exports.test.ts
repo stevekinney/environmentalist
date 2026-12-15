@@ -85,9 +85,15 @@ describe('package export routing and module-graph purity', () => {
 
   it('routes Cloudflare Workers to the loader-free artifact, ahead of the node condition', async () => {
     const manifest = await packageJson();
-    // Wrangler resolves with `workerd` and `worker`. A Bun build for a Worker targets `node`, so it
-    // also carries the `node` condition, and the first key that matches wins.
-    for (const conditions of [['workerd'], ['worker'], ['workerd', 'worker', 'node']]) {
+    // Wrangler resolves with `workerd` and `worker`. A Bun build for a Worker also carries `node`
+    // (from `target: 'node'`) or `bun` (Velveteen's server graph), and the first key that matches
+    // wins, so the Workers keys must come before both.
+    for (const conditions of [
+      ['workerd'],
+      ['worker'],
+      ['workerd', 'worker', 'node'],
+      ['bun', 'workerd', 'worker'],
+    ]) {
       expect(resolveExports(manifest, '.', { conditions, unsafe: true })).toEqual([
         './dist/index.browser.js',
       ]);
