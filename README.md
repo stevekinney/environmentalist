@@ -396,6 +396,10 @@ Browser sources, highest priority first:
 
 Two hard constraints. There's **no `.ts` config in the browser**—no jiti, no filesystem—so config is data, and `defineConfig` and the file loaders are Node/Bun only. And **the browser keeps no secrets**: anything shipped to the client is public, full stop. Redaction still scrubs logs, but the real rule is to resolve secrets server-side and hand the browser only the `toPublic()` subset.
 
+## Bundling the Node entry
+
+The `node` and `bun` entry loads each format's package the first time that format is used: `jiti` for `.ts` configuration, `yaml` and `toml` for those files, and `dotenv` once a `.env` file exists. Importing the package evaluates none of them. A bundler still includes them by default, but you can leave out the ones you never use, such as `--external jiti` in `bun build --compile`, and the entry keeps working until the first time it needs the missing package. Externalizing `jiti` removes about 187 KB from the minified bundle.
+
 ## Cloudflare Workers
 
 A Worker gets the same file-free artifact as the browser. The `workerd` and `worker` export conditions come before `node`, so Wrangler and a Bun build for a Worker both pick it, even with `target: 'node'`. A Worker has no `process.env` to read, so pass its binding record to `createEnvironmentRecordSource` and name the sources yourself:

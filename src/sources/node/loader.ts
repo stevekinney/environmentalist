@@ -1,9 +1,10 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
-import { createJiti } from 'jiti';
-
 import type { ConfigLoader } from '../../types.js';
+
+import { defaultDependencies } from './dependencies.js';
+import type { DependencyLoader } from './dependencies.js';
 
 /** Strategies accepted by the runtime-aware configuration loader. */
 export type LoaderStrategy = 'auto' | 'bun' | 'jiti' | ConfigLoader;
@@ -30,7 +31,10 @@ function interopDefault(value: unknown): unknown {
 }
 
 /** Create a cached loader for JavaScript and TypeScript configuration modules. */
-export function createConfigLoader(strategy: LoaderStrategy = 'auto'): ModuleLoader {
+export function createConfigLoader(
+  strategy: LoaderStrategy = 'auto',
+  dependencies: DependencyLoader = defaultDependencies,
+): ModuleLoader {
   if (typeof strategy === 'function') {
     return { load: async (location) => strategy(location), loadSync: strategy };
   }
@@ -38,10 +42,21 @@ export function createConfigLoader(strategy: LoaderStrategy = 'auto'): ModuleLoa
   const selected = strategy === 'auto' ? (isNativeTypeScriptRuntime() ? 'bun' : 'jiti') : strategy;
 
   if (selected === 'jiti') {
-    const jiti = createJiti(import.meta.url, { interopDefault: true, moduleCache: true });
+    type Jiti = ReturnType<(typeof import('jiti'))['createJiti']>;
+    let instance: Jiti | undefined;
+    const options = { interopDefault: true, moduleCache: true };
     return {
-      load: (location) => jiti.import(location, { default: true }),
-      loadSync: (location) => jiti(location),
+      load: async (location) => {
+        if (instance === undefined) {
+          const { createJiti } = await dependencies.load('jiti');
+          instance ??= createJiti(import.meta.url, options);
+        }
+        return instance.import(location, { default: true });
+      },
+      loadSync: (location) => {
+        instance ??= dependencies.loadSync('jiti').createJiti(import.meta.url, options);
+        return instance(location);
+      },
     };
   }
 
