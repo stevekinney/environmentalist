@@ -1,14 +1,14 @@
-/* eslint-disable complexity, typescript/no-unsafe-type-assertion */
+/* eslint-disable complexity, max-lines, typescript/no-unsafe-type-assertion */
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { stringify as stringifyYaml } from 'yaml';
 import { z } from 'zod';
 
 import { canonicalizeKey, toEnvName } from '../keys.js';
 import { metadataFor, secretKeysOf } from '../metadata.js';
 import { schemaShape } from '../source-chain.js';
+import { defaultDependencies } from '../sources/node/dependencies.js';
 
 type SchemaRecord = Record<string, unknown>;
 
@@ -134,7 +134,7 @@ function fieldValue(field: unknown, path: string, secrets: ReadonlySet<string>):
   const info = fieldInfo(field);
   if (secrets.has(path)) return '';
   if (info.defaulted) return info.defaultValue;
-  const example = metadataFor(field as z.ZodType).example;
+  const example = metadataFor(field).example;
   if (example !== undefined) return example;
 
   const shape = schemaShape(info.base);
@@ -172,7 +172,7 @@ function commentValue(value: unknown): string {
 }
 
 function fieldComments(field: unknown, path: string, indent: string): string[] {
-  const metadata = metadataFor(field as z.ZodType);
+  const metadata = metadataFor(field);
   const info = fieldInfo(field);
   const lines: string[] = [];
   if (metadata.description !== undefined) lines.push(`${indent}# ${metadata.description}`);
@@ -285,7 +285,7 @@ function envLines(schema: z.ZodObject, secrets: ReadonlySet<string>): string[] {
         visit(field, path);
         continue;
       }
-      const metadata = metadataFor(field as z.ZodType);
+      const metadata = metadataFor(field);
       if (metadata.description !== undefined) lines.push(`# ${metadata.description}`);
       const example = !secrets.has(path) ? metadata.example : undefined;
       lines.push(
@@ -295,6 +295,11 @@ function envLines(schema: z.ZodObject, secrets: ReadonlySet<string>): string[] {
   };
   visit(schema, '');
   return lines;
+}
+
+async function renderYaml(value: unknown): Promise<string> {
+  const yaml = await defaultDependencies.load('yaml');
+  return yaml.stringify(value);
 }
 
 /**
@@ -319,7 +324,7 @@ export async function initialize(options: InitializeOptions): Promise<void> {
       contents = `${renderComments(options.schema, secrets).join('\n')}\n${renderToml(values)}\n`;
       break;
     case 'yaml':
-      contents = `${renderComments(options.schema, secrets).join('\n')}\n${stringifyYaml(jsonValue(values))}`;
+      contents = `${renderComments(options.schema, secrets).join('\n')}\n${await renderYaml(jsonValue(values))}`;
       break;
     default:
       throw new Error(`Unsupported initialization format: ${String(format)}`);

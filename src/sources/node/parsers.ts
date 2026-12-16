@@ -2,10 +2,8 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 
-import { parse as parseDotenv } from 'dotenv';
-import { parse as parseToml } from 'toml';
-import { parse as parseYaml } from 'yaml';
-
+import { defaultDependencies } from './dependencies.js';
+import type { DependencyLoader } from './dependencies.js';
 import { isRecord } from './helpers.js';
 import type { ModuleLoader } from './loader.js';
 
@@ -18,11 +16,37 @@ function stripJsonComments(input: string): string {
   );
 }
 
-function parseStructuredText(input: string, extension: StructuredExtension): unknown {
-  if (extension === '.json') return JSON.parse(input);
-  if (extension === '.jsonc') return JSON.parse(stripJsonComments(input));
-  if (extension === '.toml') return parseToml(input);
-  return parseYaml(input);
+type TextParser = (input: string) => unknown;
+
+function builtInParser(extension: StructuredExtension): TextParser | undefined {
+  if (extension === '.json') return (input) => JSON.parse(input);
+  if (extension === '.jsonc') return (input) => JSON.parse(stripJsonComments(input));
+  return undefined;
+}
+
+async function textParser(
+  extension: StructuredExtension,
+  dependencies: DependencyLoader,
+): Promise<TextParser> {
+  const builtIn = builtInParser(extension);
+  if (builtIn !== undefined) return builtIn;
+  if (extension === '.toml') {
+    const toml = await dependencies.load('toml');
+    return toml.parse;
+  }
+  const yaml = await dependencies.load('yaml');
+  return yaml.parse;
+}
+
+function textParserSync(
+  extension: StructuredExtension,
+  dependencies: DependencyLoader,
+): TextParser {
+  const builtIn = builtInParser(extension);
+  if (builtIn !== undefined) return builtIn;
+  return extension === '.toml'
+    ? dependencies.loadSync('toml').parse
+    : dependencies.loadSync('yaml').parse;
 }
 
 function unwrapModule(value: unknown): unknown {
@@ -41,7 +65,11 @@ function callExportSync(value: unknown): unknown {
 }
 
 /** Load and parse one structured or executable configuration file. */
-export async function loadStructuredFile(location: string, loader: ModuleLoader): Promise<unknown> {
+export async function loadStructuredFile(
+  location: string,
+  loader: ModuleLoader,
+  dependencies: DependencyLoader = defaultDependencies,
+): Promise<unknown> {
   const extension = extname(location).toLowerCase();
   if (
     extension === '.json' ||
@@ -50,13 +78,18 @@ export async function loadStructuredFile(location: string, loader: ModuleLoader)
     extension === '.yaml' ||
     extension === '.yml'
   ) {
-    return parseStructuredText(await readFile(location, 'utf8'), extension);
+    const parse = await textParser(extension, dependencies);
+    return parse(await readFile(location, 'utf8'));
   }
   return callExport(unwrapModule(await loader.load(location)));
 }
 
 /** Synchronous counterpart to {@link loadStructuredFile}. */
-export function loadStructuredFileSync(location: string, loader: ModuleLoader): unknown {
+export function loadStructuredFileSync(
+  location: string,
+  loader: ModuleLoader,
+  dependencies: DependencyLoader = defaultDependencies,
+): unknown {
   const extension = extname(location).toLowerCase();
   if (
     extension === '.json' ||
@@ -65,7 +98,7 @@ export function loadStructuredFileSync(location: string, loader: ModuleLoader): 
     extension === '.yaml' ||
     extension === '.yml'
   ) {
-    return parseStructuredText(readFileSync(location, 'utf8'), extension);
+    return textParserSync(extension, dependencies)(readFileSync(location, 'utf8'));
   }
   if (loader.loadSync === undefined) {
     return undefined;
@@ -74,11 +107,14 @@ export function loadStructuredFileSync(location: string, loader: ModuleLoader): 
 }
 
 /** Parse an extensionless user dotfile as JSON, falling back to dotenv syntax. */
-export function parseUserDotfile(input: string): Record<string, unknown> {
+export function parseUserDotfile(
+  input: string,
+  dependencies: DependencyLoader = defaultDependencies,
+): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(input);
     return isRecord(parsed) ? parsed : {};
   } catch {
-    return parseDotenv(input);
+    return dependencies.loadSync('dotenv').parse(input);
   }
 }
