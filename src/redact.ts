@@ -1,13 +1,9 @@
 /* eslint-disable typescript/no-unsafe-type-assertion */
 
+import { isPlainObject } from './plain-object.js';
+
 /** Replacement used wherever a secret value would otherwise be displayed. */
 export const MASKED = '[redacted]';
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
 
 /** Replace one value with the standard secret mask. */
 export function redactValue(_value: unknown): string {

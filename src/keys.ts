@@ -1,6 +1,7 @@
 import { camelCase, constantCase, kebabCase } from 'change-case';
 
 import { EnvironmentalistError } from './errors.js';
+import { isPlainObject } from './plain-object.js';
 
 const KEY_SEGMENT_PATTERN = /^[A-Za-z0-9_-]+$/u;
 
@@ -178,19 +179,11 @@ export function toConfigName(key: string): string {
   return canonicalizeKey(key);
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
 function normalizeValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(normalizeValue);
   }
-  if (!isPlainRecord(value)) {
+  if (!isPlainObject(value)) {
     return value;
   }
 
@@ -209,7 +202,7 @@ function normalizeValue(value: unknown): unknown {
  */
 export function normalizeKeys(record: Record<string, unknown>): Record<string, unknown> {
   const normalized = normalizeValue(record);
-  if (!isPlainRecord(normalized)) {
+  if (!isPlainObject(normalized)) {
     throw new EnvironmentalistError('Expected a record of configuration values.');
   }
   return normalized;

@@ -96,19 +96,40 @@ export type CamelCase<Value extends string> = Value extends `${infer Head}.${inf
   : CamelCaseSegment<Value>;
 
 /**
+ * Built-in object types that resolution passes through untouched. Remapping
+ * their keys would rename methods such as `getUTCFullYear`, and at runtime
+ * only plain objects are rebuilt.
+ */
+type OpaqueObject =
+  | Date
+  | RegExp
+  | URL
+  | URLSearchParams
+  | Error
+  | Promise<unknown>
+  | ReadonlyMap<unknown, unknown>
+  | ReadonlySet<unknown>
+  | WeakMap<WeakKey, unknown>
+  | WeakSet<WeakKey>
+  | ArrayBuffer
+  | ArrayBufferView;
+
+/**
  * Recursively camel-case object keys while preserving leaves and array shapes.
  */
 export type CamelCasedPropertiesDeep<Value> = Value extends readonly unknown[]
   ? { [Key in keyof Value]: CamelCasedPropertiesDeep<Value[Key]> }
   : Value extends (...arguments_: never[]) => unknown
     ? Value
-    : Value extends object
-      ? {
-          [
-            Key in keyof Value as Key extends string ? CamelCase<Key> : Key
-          ]: CamelCasedPropertiesDeep<Value[Key]>;
-        }
-      : Value;
+    : Value extends OpaqueObject
+      ? Value
+      : Value extends object
+        ? {
+            [
+              Key in keyof Value as Key extends string ? CamelCase<Key> : Key
+            ]: CamelCasedPropertiesDeep<Value[Key]>;
+          }
+        : Value;
 
 /** Recursively make object properties optional while preserving array shapes. */
 export type DeepPartial<Value> = Value extends readonly unknown[]

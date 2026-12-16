@@ -162,6 +162,8 @@ Parameterize it (`defineConfig<Environment>`) and you trade the forgiving-casing
 
 Everything from flags, env, and `.env` arrives as a string, but your schema might say `z.number()`. String-origin sources pass through a coercion preprocess before validation: Zod modifiers (`optional`, `nullable`, `default`, `catch`) unwrap to find the target type, then `number`/`bigint` parse numerically, `boolean` reads `true/1/yes/on` versus `false/0/no/off`, `date` becomes a `Date`, and `array`/`object` go through `JSON.parse`.
 
+A blank or whitespace-only value (`PORT=`) is not a number: it stays a string so validation reports it, instead of silently becoming `0` and overriding a `.default(...)`. Objects that are not plain—`Date`, `URL`, and class instances from a `.transform()` or a `.default()`—pass through resolution untouched.
+
 So `z.number()` just works from an env var without reaching for `z.coerce.number()`. File sources already carry real types, so they bypass coercion untouched. Pass `coerce: false` to opt out entirely.
 
 ## Validation and errors
