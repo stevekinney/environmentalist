@@ -1,4 +1,4 @@
-/* eslint-disable typescript/no-unsafe-type-assertion */
+/* eslint-disable typescript/no-unsafe-return, typescript/no-unsafe-type-assertion */
 
 import { createRequire } from 'node:module';
 
@@ -46,11 +46,40 @@ const importers: { readonly [Name in DependencyName]: () => Promise<FormatDepend
   yaml: () => import('yaml'),
 };
 
-/** Create a loader that resolves each dependency once, on its first request. */
-export function createDependencyLoader(): DependencyLoader {
+let nodeRequire: NodeJS.Require | undefined;
+
+/**
+ * Plain Node ESM has no `require`, so it falls back to `createRequire`. Where
+ * `require` exists (Bun, and bundlers that provide it) the literal call below
+ * stays visible to the bundler, so a bundled program can still load a format
+ * synchronously without `node_modules` beside it.
+ */
+function fallbackRequire(name: DependencyName): unknown {
+  nodeRequire ??= createRequire(import.meta.url);
+  return nodeRequire(name);
+}
+
+const requirers: {
+  readonly [Name in DependencyName]: (native: boolean) => FormatDependencies[Name];
+} = {
+  dotenv: (native) => (native ? require('dotenv') : fallbackRequire('dotenv')),
+  jiti: (native) => (native ? require('jiti') : fallbackRequire('jiti')),
+  toml: (native) => (native ? require('toml') : fallbackRequire('toml')),
+  yaml: (native) => (native ? require('yaml') : fallbackRequire('yaml')),
+};
+
+/**
+ * Create a loader that resolves each dependency once, on its first request.
+ *
+ * @param options - `nativeRequire` forces the choice between the bundler-visible
+ * `require` and the Node `createRequire` fallback; tests use it to cover both.
+ */
+export function createDependencyLoader(
+  options: { readonly nativeRequire?: boolean } = {},
+): DependencyLoader {
+  const native = options.nativeRequire ?? typeof require === 'function';
   const loaded = new Map<DependencyName, unknown>();
   const requested: DependencyName[] = [];
-  let require: NodeJS.Require | undefined;
 
   const note = (name: DependencyName): void => {
     if (!requested.includes(name)) requested.push(name);
@@ -64,12 +93,8 @@ export function createDependencyLoader(): DependencyLoader {
     },
     loadSync: (name) => {
       note(name);
-      if (!loaded.has(name)) {
-        // A synchronous caller cannot await `import()`, so it resolves through
-        // `require`, which Node and Bun both provide for these packages.
-        require ??= createRequire(import.meta.url);
-        loaded.set(name, require(name));
-      }
+      // A synchronous caller cannot await `import()`.
+      if (!loaded.has(name)) loaded.set(name, requirers[name](native));
       return loaded.get(name) as FormatDependencies[typeof name];
     },
     requested: () => [...requested],

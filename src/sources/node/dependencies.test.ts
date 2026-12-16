@@ -70,6 +70,17 @@ describe('createDependencyLoader', () => {
   });
 });
 
+describe('synchronous loading without a native require', () => {
+  it('falls back to createRequire, as plain Node ESM does', () => {
+    const loader = createDependencyLoader({ nativeRequire: false });
+    expect(loader.loadSync('yaml').parse('a: 1')).toEqual({ a: 1 });
+    expect(loader.loadSync('toml').parse('a = 2')).toEqual({ a: 2 });
+    expect(loader.loadSync('dotenv').parse('A=3')).toEqual({ A: '3' });
+    expect(typeof loader.loadSync('jiti').createJiti).toBe('function');
+    expect(loader.requested()).toEqual(['yaml', 'toml', 'dotenv', 'jiti']);
+  });
+});
+
 describe('format dependencies load on first use', () => {
   it('reads JSON and JSONC without any dependency', async () => {
     const directory = await workspace({ 'a.json': '{"a":1}', 'b.jsonc': '{"b":2 /* two */}' });
@@ -180,6 +191,43 @@ describe('format dependencies load on first use', () => {
 function isDependencyName(value: string): value is DependencyName {
   return ['dotenv', 'jiti', 'toml', 'yaml'].includes(value);
 }
+
+describe('a bundled program', () => {
+  it('loads every format synchronously without node_modules beside it', async () => {
+    const source = await workspace();
+    const isolated = await workspace();
+    const dependencies = join(import.meta.dir, 'dependencies.ts');
+    await writeFile(
+      join(source, 'entry.ts'),
+      `import { createDependencyLoader } from ${JSON.stringify(dependencies)};
+       const loader = createDependencyLoader();
+       console.log(JSON.stringify([
+         loader.loadSync('yaml').parse('a: 1'),
+         loader.loadSync('toml').parse('a = 2'),
+         loader.loadSync('dotenv').parse('A=3'),
+         typeof loader.loadSync('jiti').createJiti,
+       ]));`,
+    );
+    const build = await Bun.build({
+      entrypoints: [join(source, 'entry.ts')],
+      outdir: isolated,
+      target: 'bun',
+    });
+    expect(build.success, build.logs.map((log) => log.message).join('\n')).toBe(true);
+
+    const run = Bun.spawn([process.execPath, '--no-install', join(isolated, 'entry.js')], {
+      cwd: isolated,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const [output, errors] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+    ]);
+    expect(await run.exited, errors).toBe(0);
+    expect(output.trim()).toBe('[{"a":1},{"a":2},{"A":"3"},"function"]');
+  });
+});
 
 describe('importing the package', () => {
   async function requestedAfter(script: string): Promise<DependencyName[]> {
