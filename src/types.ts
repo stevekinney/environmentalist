@@ -105,7 +105,6 @@ type OpaqueObject =
   | RegExp
   | URL
   | URLSearchParams
-  | Error
   | Promise<unknown>
   | ReadonlyMap<unknown, unknown>
   | ReadonlySet<unknown>

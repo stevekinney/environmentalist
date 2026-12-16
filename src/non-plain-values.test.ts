@@ -95,6 +95,13 @@ describe('non-plain values survive resolution', () => {
     expectTypeOf<Output['when']>().toEqualTypeOf<Date>();
     expectTypeOf<Output['nestedValue']>().toEqualTypeOf<{ aB: 1 }>();
   });
+
+  it('still remaps a plain record that merely looks like an Error', () => {
+    type Output = CamelCasedPropertiesDeep<{
+      FAILURE: { name: string; message: string; ERROR_CODE: string };
+    }>;
+    expectTypeOf<Output['failure']['errorCode']>().toEqualTypeOf<string>();
+  });
 });
 
 describe('blank numeric strings', () => {
