@@ -1,4 +1,5 @@
 import { canonicalizeKey, normalizeKeys, tryCanonicalizeKey } from './keys.js';
+import { isPlainObject } from './plain-object.js';
 import type { Provenance, Source, SourceContext, SourceResult } from './types.js';
 
 type SchemaRecord = Record<string, unknown>;
@@ -75,18 +76,23 @@ function coerceBoolean(value: string): boolean | string {
   return value;
 }
 
-function coerceScalar(value: string, type: string | undefined): unknown {
+function coerceNumeric(value: string, type: 'number' | 'bigint'): unknown {
+  // `Number('')` and `BigInt('')` are `0` and `0n`: a blank variable would
+  // silently override a default instead of failing validation like a blank boolean.
+  if (value.trim() === '') return value;
   if (type === 'number') {
     const parsed = Number(value);
     return Number.isNaN(parsed) ? value : parsed;
   }
-  if (type === 'bigint') {
-    try {
-      return BigInt(value);
-    } catch {
-      return value;
-    }
+  try {
+    return BigInt(value);
+  } catch {
+    return value;
   }
+}
+
+function coerceScalar(value: string, type: string | undefined): unknown {
+  if (type === 'number' || type === 'bigint') return coerceNumeric(value, type);
   if (type === 'boolean') return coerceBoolean(value);
   if (type === 'date') {
     const parsed = new Date(value);
@@ -195,7 +201,7 @@ export function flattenSourceValue(
   prefix: string,
   candidates: ResolutionCandidate[],
 ): void {
-  if (isRecord(value) && !Array.isArray(value) && !(value instanceof Date)) {
+  if (isPlainObject(value)) {
     const entries = Object.entries(value);
     if (entries.length === 0) {
       if (prefix.length > 0) candidates.push({ path: prefix, value });

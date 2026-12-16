@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { EnvironmentalistError } from './errors.js';
 import { canonicalizeKey } from './keys.js';
 import { metadataFor, secretKeysOf } from './metadata.js';
+import { isPlainObject } from './plain-object.js';
 import { MASKED, redactDeep } from './redact.js';
 import { hasSchemaDefault } from './resolve-core.js';
 import type { ResolvedRaw } from './resolve-core.js';
@@ -72,7 +73,7 @@ function shapeOf(schema: unknown): Record<string, z.ZodType> | undefined {
 }
 
 function mapInput(value: unknown, schema: unknown): unknown {
-  if (!isRecord(value)) return value;
+  if (!isPlainObject(value)) return value;
   const shape = shapeOf(schema);
   if (shape === undefined) return { ...value };
 
@@ -92,7 +93,7 @@ function mapInput(value: unknown, schema: unknown): unknown {
 }
 
 function mapOutput(value: unknown, schema: unknown): unknown {
-  if (!isRecord(value)) return value;
+  if (!isPlainObject(value)) return value;
   const shape = shapeOf(schema);
   if (shape === undefined) {
     const result: Record<string, unknown> = {};
@@ -268,7 +269,7 @@ function freezeDeep<T>(value: T): T {
     for (const child of value) freezeDeep(child);
     return Object.freeze(value);
   }
-  if (isRecord(value)) {
+  if (isPlainObject(value)) {
     for (const child of Object.keys(value)) freezeDeep(value[child]);
     return Object.freeze(value);
   }
@@ -326,7 +327,7 @@ export function safeValidateResolved<S extends z.ZodObject>(input: {
 
 function omitSecrets(value: unknown, path: string, secretKeys: ReadonlySet<string>): unknown {
   if (Array.isArray(value)) return value.map((item) => omitSecrets(item, path, secretKeys));
-  if (!isRecord(value)) return value;
+  if (!isPlainObject(value)) return value;
   const result: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
     const childPath = path.length === 0 ? key : `${path}.${key}`;
